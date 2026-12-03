@@ -30,3 +30,4 @@ dist-ssr
 # Deno lockfile generated when type-checking Supabase edge functions locally.
 # Supabase deploys do not consume it.
 deno.lock
+.env
