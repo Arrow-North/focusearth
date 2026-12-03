@@ -23,6 +23,7 @@ test('headers are discovered by name and all known and unknown fields are retain
     ['', ' ', '', '', '', '', ''],
   ]), 'Lamps-Table 1.csv');
   assert.equal(parsed.category, 'lamp');
+  assert.deepEqual(parsed.headers, ['Product Image (hyperlink)', 'Order Code', 'Manufacturer', 'Product Description', 'Lifetime (hours)', 'Custom field', 'Notes']);
   assert.equal(parsed.rows.length, 1);
   const row = parsed.rows[0];
   assert.equal(row.rowNumber, 4);
@@ -83,6 +84,7 @@ test('ambiguous image URLs can be replaced manually without blocking the product
 test('empty product templates are valid and duplicate column names are rejected', () => {
   assert.equal(parseCatalogueCsv('POWER SUPPLIES\nDIMENSIONS\nManufacturer,Order Code,Product Image (hyperlink)\n, ,', 'Power Supplies.csv').rows.length, 0);
   assert.throws(() => parseCatalogueCsv('Manufacturer,Order Code,Order Code\nEuri,A,B', 'Fixtures.csv'), /duplicate column/);
+  assert.deepEqual(parseCatalogueCsv('Manufacturer,Order Code,\nEuri,A,x,extra', 'Fixtures.csv').headers, ['Manufacturer', 'Order Code', 'Column 3', 'Column 4']);
   assert.throws(() => parseCatalogueCsv('Manufacturer,Description\nEuri,A', 'Fixtures.csv'), /header row/);
 });
 

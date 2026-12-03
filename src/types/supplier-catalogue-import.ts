@@ -27,5 +27,10 @@ export interface CatalogueImportRow {
 export interface ParsedCatalogueFile {
   name: string;
   category: ProductCategory;
+  /** Original column labels in CSV order; each row's `sourceValues` uses these keys. */
+  headers: string[];
   rows: CatalogueImportRow[];
 }
+
+/** Public storage URLs saved for a committed row; empty when the field was not imported. */
+export type ImportedLinks = Record<'productImage' | 'productSpecifications' | 'installationInstructions', string>;

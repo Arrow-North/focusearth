@@ -95,6 +95,7 @@ globalThis.__catalogueMock = {
       if (body.orderCode === 'D' && failD) { failD = false; return { data: null, error: { message: 'Temporary storage failure' } }; }
       return { data: { status: body.decision === 'update' ? 'updated' : 'created' }, error: null };
     }
+    if (body.action === 'import-links') return { data: { rows: requests.filter(request => request.action === 'commit' && request.importId === body.importId).map(request => ({ rowId: request.rowId, productId: 1, links: { productImage: 'https://storage.example/catalogue-assets/' + request.orderCode + '-image.png', productSpecifications: '', installationInstructions: '' } })) }, error: null };
     throw new Error('Unexpected mock request: ' + body.action);
   },
 };
@@ -209,6 +210,10 @@ export async function run() {
     check(retried.length === 5 && retried.at(-1).orderCode === 'D', 'retry reprocesses failures without repeating successes');
     check(retried.at(-1).importId === d.importId && retried.at(-1).rowId === d.rowId, 'retry preserves idempotency identity');
     check(document.body.textContent.includes('Created: 3 · Updated: 1 · Skipped: 0'), 'final summary reports actual outcomes');
+    check(requests.filter(request => request.action === 'import-links').length === 2 && requests.at(-1).importId === d.importId, 'saved file links are fetched for this import after each import run');
+    check(Array.from(document.querySelectorAll('th')).some(element => element.textContent === 'Notes'), 'imported catalogue table shows the original CSV columns');
+    check(['Updated Product Image Hyperlink', 'Updated Specifications Hyperlink', 'Updated Installation Instructions Hyperlink'].every(label => Array.from(document.querySelectorAll('th')).some(element => element.textContent === label)), 'imported catalogue table adds three updated hyperlink columns');
+    check(document.querySelector('a[href="https://storage.example/catalogue-assets/D-image.png"]'), 'retried row shows its saved storage URL');
     check(findButton('Import reviewed products').disabled, 'completed rows cannot be imported again');
     await click(findButton('Choose another file'));
     await upload(document.querySelector('[aria-label="Catalogue file"]'), new File([csv], 'Fixtures.csv', { type: 'text/csv' }));

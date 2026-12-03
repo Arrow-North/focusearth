@@ -18,6 +18,8 @@ interface State {
   supplier: boolean;
   prior: Record<string,unknown>|null;
   products: Record<string,unknown>[];
+  importRows: {row_id:string;product_id:number}[];
+  importFilters: [string,unknown][];
   fetches: string[];
   uploads: string[];
   removed: string[];
@@ -31,16 +33,18 @@ interface State {
   publicDenied?: boolean;
 }
 async function harness(useApi = true, envOverrides: Record<string,string> = {}) {
-  const state: State = { profile:{type:'SUPERADMIN',enabled:true,is_deleted:false},linkPermissions:{effective_audience:{'.tag':'public'},allow_download:true,require_password:false},supplier:true,prior:null,products:[],fetches:[],uploads:[],removed:[],committed:[] };
+  const state: State = { profile:{type:'SUPERADMIN',enabled:true,is_deleted:false},linkPermissions:{effective_audience:{'.tag':'public'},allow_download:true,require_password:false},supplier:true,prior:null,products:[],importRows:[],importFilters:[],fetches:[],uploads:[],removed:[],committed:[] };
   let handler: (request:Request)=>Promise<Response>;
   const service = {
     auth:{getUser:async(token:string)=>({data:{user:token==='valid-token'?{id:admin}:null},error:null})},
     from(table:string) {
       const query = {
-        select:()=>query,eq:()=>query,or:()=>query,is:()=>query,order:()=>query,
+        select:()=>query,or:()=>query,is:()=>query,order:()=>query,
+        eq:(column:string,value:unknown)=>{if(table==='catalogue_import_rows')state.importFilters.push([column,value]);return query;},
+        in:async()=>({data:state.products,error:null}),
         single:async()=>({data:{id:1,name:'Supplier Company'},error:null}),
         maybeSingle:async()=>({data:table==='profiles'?state.profile:table==='company'?(state.supplier?{id:1,name:'Supplier Company'}:null):state.prior,error:null}),
-        range:async()=>({data:state.products,error:null}),
+        range:async()=>({data:table==='catalogue_import_rows'?state.importRows:state.products,error:null}),
       };
       return query;
     },
@@ -311,4 +315,24 @@ test('an ambiguous RPC response confirmed in the import log returns success and 
   assert.equal(state.uploads.length,1);assert.deepEqual(result.body.assetPaths,state.uploads);assert.deepEqual(state.removed,[]);
   const retry=await request(payload());
   assert.equal(retry.status,200);assert.equal(state.uploads.length,1);assert.equal(state.committed.length,1);
+});
+
+test('import links return public URLs of files saved by this import only',async()=>{
+  const {request,state}=await harness();
+  const saved=(field:string)=>({path:`${admin}/${importId}/attempt/${field}_file.pdf`});
+  state.importRows=[{row_id:'csv:4',product_id:42},{row_id:'csv:5',product_id:43}];
+  state.products=[
+    {id:42,details:{importedAssets:{productImage:saved('productImage'),productSpecifications:saved('productSpecifications')}}},
+    {id:43,details:{importedAssets:{productImage:{path:`${admin}/30000000-0000-4000-8000-000000000001/attempt/productImage_old.png`}}}},
+  ];
+  const result=await request({action:'import-links',importId});
+  assert.equal(result.status,200);
+  assert.deepEqual(state.importFilters,[['actor_id',admin],['import_id',importId]]);
+  const base=`https://example.supabase.co/storage/v1/object/public/catalogue-assets/${admin}/${importId}/attempt`;
+  assert.deepEqual(result.body.rows,[
+    {rowId:'csv:4',productId:42,links:{productImage:`${base}/productImage_file.pdf`,productSpecifications:`${base}/productSpecifications_file.pdf`,installationInstructions:''}},
+    {rowId:'csv:5',productId:43,links:{productImage:'',productSpecifications:'',installationInstructions:''}},
+  ]);
+  assert.equal((await request({action:'import-links',importId:'not-a-uuid'})).status,400);
+  state.profile.type='Au';assert.equal((await request({action:'import-links',importId})).status,403);
 });
