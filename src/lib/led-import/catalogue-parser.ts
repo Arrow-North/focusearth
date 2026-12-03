@@ -148,7 +148,8 @@ function parseRows(
     rows.push({ id: `csv:${index + 1}`, rowNumber: index + 1, category, orderCode, details, sourceValues, links, errors, imageIssue });
   }
   if (rows.length > MAX_ROWS) throw new Error(`Import files may contain at most ${MAX_ROWS.toLocaleString()} product rows.`);
-  return { name, category, rows };
+  const width = Math.max(headers.length, ...data.slice(headerIndex + 1).map(cells => cells.length));
+  return { name, category, headers: Array.from({ length: width }, (_, column) => headers[column] || `Column ${column + 1}`), rows };
 }
 
 export function parseCatalogueCsv(text: string, fileName: string): ParsedCatalogueFile {

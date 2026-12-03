@@ -4,11 +4,14 @@ import { parseCatalogueFile } from '@/lib/led-import/catalogue-parser';
 import { catalogueRequest, fileBase64 } from '@/lib/led-import/catalogue-api';
 import { ImportAssetCache, assetLinkKey } from '@/lib/led-import/asset-cache';
 import { omittedFields, rowBlockers, validateManualImage, type DuplicateMatch, type RowReview } from '@/lib/led-import/import-review';
+import type { ImportedLinks } from '@/types/supplier-catalogue-import';
 
 export function useSupplierCatalogueImport() {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<RowReview[]>([]);
   const [fileName, setFileName] = useState('');
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [importedLinks, setImportedLinks] = useState<{ byRow: Record<string, ImportedLinks>; loading: boolean; error?: string }>({ byRow: {}, loading: false });
   const [companyId, setCompanyId] = useState<number>();
   const [busy, setBusy] = useState<'parsing' | 'discovering' | 'importing' | null>(null);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
@@ -24,11 +27,12 @@ export function useSupplierCatalogueImport() {
   async function parse(file: File, supplierId: number) {
     if (active.current) return;
     active.current = true;
-    setBusy('parsing'); setError(undefined); setRows([]); assetCache.current.clear();
+    setBusy('parsing'); setError(undefined); setRows([]); setImportedLinks({ byRow: {}, loading: false }); assetCache.current.clear();
     importId.current = crypto.randomUUID();
     try {
       const files = await parseCatalogueFile(file);
       const parsed = files.flatMap(item => item.rows);
+      setHeaders(files[0]?.headers ?? []);
       const identifiable = parsed.filter(row => row.orderCode.trim() && row.orderCode.length <= 255);
       if (!parsed.length) throw new Error('This file contains no product rows. Choose a populated catalogue CSV.');
       const matches = new Map<string, DuplicateMatch[]>();
@@ -125,6 +129,7 @@ export function useSupplierCatalogueImport() {
     if (active.current || !companyId || rows.some(row => rowBlockers(row, rows).length)) return;
     active.current = true; setBusy('importing'); setError(undefined);
     const pending = rows.filter(row => !row.outcome);
+    let saved = rows.some(row => row.outcome === 'created' || row.outcome === 'updated');
     setProgress({ completed: 0, total: pending.length });
     try {
       for (const [index, item] of pending.entries()) {
@@ -148,6 +153,7 @@ export function useSupplierCatalogueImport() {
             manualImage: image ? { name: image.name, mimeType: image.type, base64: await fileBase64(image) } : undefined,
           });
           updateRow(item.row.id, { outcome: result.status });
+          if (result.status !== 'skipped') saved = true;
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Import failed. You can retry this row.';
           setRows(current => current.map(value => value.row.id === item.row.id ? { ...value, error: message } : value));
@@ -156,10 +162,23 @@ export function useSupplierCatalogueImport() {
       }
       await queryClient.invalidateQueries({ queryKey: ['products'] });
     } finally { active.current = false; setBusy(null); }
+    if (saved) await loadImportedLinks();
+  }
+  /** Fetch the public storage URL of every file saved by this import. */
+  async function loadImportedLinks() {
+    const id = importId.current;
+    setImportedLinks(current => ({ ...current, loading: true, error: undefined }));
+    try {
+      const result = await catalogueRequest<{ rows: { rowId: string; links: ImportedLinks }[] }>({ action: 'import-links', importId: id });
+      if (importId.current === id) setImportedLinks({ byRow: Object.fromEntries(result.rows.map(row => [row.rowId, row.links])), loading: false });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Could not load the saved file links.';
+      if (importId.current === id) setImportedLinks(current => ({ ...current, loading: false, error: message }));
+    }
   }
   function reset() {
     if (active.current) return;
-    setRows([]); setFileName(''); setCompanyId(undefined); setError(undefined); assetCache.current.clear();
+    setRows([]); setFileName(''); setHeaders([]); setImportedLinks({ byRow: {}, loading: false }); setCompanyId(undefined); setError(undefined); assetCache.current.clear();
   }
-  return { rows, fileName, companyId, busy, progress, error, parse, discover, updateRow, selectCandidate, declineCandidate, omitImage, manualImage, commit, reset, assetCache: assetCache.current };
+  return { rows, fileName, headers, importedLinks, loadImportedLinks, companyId, busy, progress, error, parse, discover, updateRow, selectCandidate, declineCandidate, omitImage, manualImage, commit, reset, assetCache: assetCache.current };
 }

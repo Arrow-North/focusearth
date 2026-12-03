@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import { CatalogueImportReview } from '@/components/led-import/CatalogueImportRe
 
 export default function LEDCatalogueImport() {
   const importer = useSupplierCatalogueImport();
+  const navigate = useNavigate();
   const [supplier, setSupplier] = useState<{ id: number; name: string }>();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -24,7 +26,7 @@ export default function LEDCatalogueImport() {
           <Input id="supplier-search" placeholder="Search supplier companies" value={search} disabled={Boolean(importer.busy)} onChange={e => { setSearch(e.target.value); setPage(1); }} />
           {error && <p role="alert" className="text-destructive text-sm">Could not load supplier companies. {error.message}</p>}
           {isLoading && <p role="status" className="text-sm">Loading supplier companies…</p>}
-          <label htmlFor="supplier-company" className="block text-sm font-medium">Supplier company</label>
+          <div className="flex flex-wrap items-center justify-between gap-3"><label htmlFor="supplier-company" className="block text-sm font-medium">Supplier company</label><Button variant="outline" size="sm" disabled={Boolean(importer.busy)} onClick={() => navigate('/companies/create/su')}>Create new company</Button></div>
           <select id="supplier-company" className="w-full rounded border bg-background p-3 text-sm" value={supplier?.id ?? ''} disabled={Boolean(importer.busy) || isLoading} onChange={e => {
             const company = companies?.rows.find(item => item.id === Number(e.target.value));
             setSupplier(company ? { id: company.id, name: company.name } : undefined);

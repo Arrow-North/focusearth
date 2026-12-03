@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ImportAssetCandidate } from '@/components/shared/ImportAssetCandidate';
+import { ImportedCatalogueTable } from '@/components/led-import/ImportedCatalogueTable';
 import { rowBlockers, type RowReview } from '@/lib/led-import/import-review';
 import type { useSupplierCatalogueImport } from '@/hooks/use-supplier-catalogue-import';
 
@@ -30,6 +31,7 @@ export function CatalogueImportReview({ importer }: { importer: Importer }) {
       {completed.length > 0 && <p role="status" className="text-sm">Created: {completed.filter(row => row.outcome === 'created').length} · Updated: {completed.filter(row => row.outcome === 'updated').length} · Skipped: {completed.filter(row => row.outcome === 'skipped').length}. Successful rows will not be imported again when you retry.</p>}
       <div className="flex items-center gap-3"><label htmlFor="row-filter" className="text-sm">Show</label><select id="row-filter" value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }} className="rounded border bg-background p-2 text-sm"><option value="all">All products</option><option value="attention">Needs attention</option><option value="ready">Ready to import</option><option value="finished">Finished</option></select></div>
     </CardContent></Card>
+    {completed.some(row => row.outcome === 'created' || row.outcome === 'updated') && <ImportedCatalogueTable importer={importer} />}
     {visible.slice(currentPage * 5, currentPage * 5 + 5).map(item => <Row key={item.row.id} item={item} importer={importer} />)}
     {!visible.length && <p className="text-sm text-muted-foreground">No products in this view.</p>}
     <div className="flex items-center justify-between"><Button variant="outline" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</Button><span className="text-sm">Page {currentPage + 1} of {pages}</span><Button variant="outline" disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>

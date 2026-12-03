@@ -289,6 +289,34 @@ async function commit(body: Record<string,unknown>, userId: string) {
   }
 }
 
+/** Public storage URLs of the files this admin's import saved, keyed by source row. */
+async function importLinks(body: Record<string,unknown>, userId: string) {
+  const importId = text(body.importId,'import ID'); if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(importId)) throw new ImportFailure('Invalid import ID.');
+  const rows: Array<{row_id:string;product_id:number}> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const {data,error} = await service.from('catalogue_import_rows').select('row_id,product_id').eq('actor_id',userId).eq('import_id',importId).order('row_id').range(offset,offset+999);
+    if (error) throw new ImportFailure('Could not load imported catalogue rows.',500);
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
+  const details = new Map<number,Record<string,unknown>>();
+  const ids = [...new Set(rows.map(row=>row.product_id))];
+  for (let i = 0; i < ids.length; i += 200) {
+    const {data,error} = await service.from('product').select('id,details').in('id',ids.slice(i,i+200));
+    if (error) throw new ImportFailure('Could not load imported products.',500);
+    for (const product of data) details.set(product.id,product.details || {});
+  }
+  // A later import of the same product replaces its asset manifest; report only files this import saved.
+  const prefix = `${userId}/${importId}/`;
+  return {rows:rows.map(row => {
+    const assets = (details.get(row.product_id)?.importedAssets || {}) as Record<string,{path?:unknown}>;
+    return {rowId:row.row_id,productId:row.product_id,links:Object.fromEntries(['productImage','productSpecifications','installationInstructions'].map(field => {
+      const path = assets[field]?.path;
+      return [field,typeof path==='string' && path.startsWith(prefix) ? service.storage.from('catalogue-assets').getPublicUrl(path).data.publicUrl : ''];
+    }))};
+  })};
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok',{headers:cors});
   const reply = (value:unknown,status=200) => new Response(JSON.stringify(value),{status,headers:{...cors,'Content-Type':'application/json'}});
@@ -309,6 +337,7 @@ Deno.serve(async request => {
       : body.action==='duplicates' ? await duplicates(body)
       : body.action==='store-asset' ? await storeAsset(body,user.id)
       : body.action==='commit' ? await commit(body,user.id)
+      : body.action==='import-links' ? await importLinks(body,user.id)
       : (()=>{throw new ImportFailure('Unknown catalogue import action.');})();
     return reply(result);
   } catch (error) {
