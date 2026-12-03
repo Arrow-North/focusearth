@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -22,6 +23,7 @@ import {
   Check,
   ChevronsUpDown,
   FolderTree,
+  Plus,
   Lamp,
   Lightbulb,
   Puzzle,
@@ -60,6 +62,7 @@ export function ImportConfigStep({
   onCompanyChange,
   onLuminaireTypeChange,
 }: ImportConfigStepProps) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
@@ -84,11 +87,19 @@ export function ImportConfigStep({
     <div className="space-y-6">
       {/* Company */}
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <Building2 className="h-5 w-5 text-[#3B4A6B]" />
             Company
           </CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/companies/create/su')}
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            Create new company
+          </Button>
         </CardHeader>
         <CardContent className="space-y-2">
           <Popover open={open} onOpenChange={setOpen}>

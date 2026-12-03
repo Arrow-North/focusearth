@@ -32,6 +32,7 @@ import CataloguePage from './src/pages/LEDCatalogueImport';
 import ProductFilePage from './src/pages/CatalogueImport';
 import { FileDropzone } from './src/components/shared/FileDropzone';
 import { ImportPreviewTable } from './src/components/catalogue-import/ImportPreviewTable';
+import { ImportConfigStep } from './src/components/catalogue-import/ImportConfigStep';
 
 const requests = [];
 const companyQueries = [];
@@ -254,6 +255,12 @@ export async function run() {
     await act(async () => renderCataloguePage());
     await click(findButton('Create new company'));
     check(document.querySelector('[data-create-company-route]'), 'Create new company opens the existing supplier company workflow');
+    await act(async () => root.render(<QueryClientProvider client={queryClient}><MemoryRouter key="product-import" initialEntries={['/catalogues/import/products']}><Routes>
+      <Route path="/catalogues/import/products" element={<ImportConfigStep companyId={null} companyName={null} luminaireType={null} onCompanyChange={() => {}} onLuminaireTypeChange={() => {}} />} />
+      <Route path="/companies/create/:userType" element={<p data-create-company-route />} />
+    </Routes></MemoryRouter></QueryClientProvider>));
+    await click(findButton('Create new company'));
+    check(document.querySelector('[data-create-company-route]'), 'product import company picker opens the existing supplier company workflow');
 
     const accepted = [];
     await act(async () => root.render(<FileDropzone accept=".csv" acceptedFormatsLabel="CSV" multiple={false} maxSize={2 * 1024 * 1024} onFilesSelected={files => accepted.push(files)} />));
@@ -321,9 +328,24 @@ export async function run() {
     check(collection('0:productImage').querySelectorAll('img').length === 2, 'legacy image collection shows all image thumbnails');
     check(requests.filter(request => request.action === 'discover').length === beforeSharedDiscovery + 1, 'CSV utility reuses one listing across rows and all three columns');
     check(requests.filter(request => request.action === 'thumbnail' && request.candidateId === 'img1').length === beforeSharedPreview + 1, 'CSV utility reuses one image preview across all repeated cards');
+    const productRow = index => document.querySelector('[data-repository-row="' + index + '"]');
+    check(['0:specifications','0:installationInstructions','0:productImage'].every(key => productRow(0).contains(collection(key))) && productRow(1).contains(collection('1:productImage')), 'each product groups its own collection fields');
+    check(productRow(0).querySelector('h3').textContent === 'L1' && productRow(0).textContent.includes('Maker') && productRow(0).textContent.includes('CSV row 2'), 'product header shows order code, manufacturer and source row');
+    check(productRow(0).textContent.includes('0 of 3 chosen'), 'product header counts outstanding field choices');
+    const isGreen = index => productRow(index).className.includes('border-[#7BA23F]') && productRow(index).querySelector('summary').className.includes('bg-[#7BA23F]/15') && productRow(index).querySelector('[data-choice-status]').dataset.choiceStatus === 'complete';
+    const isAmber = index => productRow(index).className.includes('border-[#F5A623]') && productRow(index).querySelector('summary').className.includes('bg-[#F5A623]/15') && productRow(index).querySelector('[data-choice-status]').dataset.choiceStatus === 'pending';
+    check(isAmber(0) && isAmber(1), 'undecided products are highlighted amber');
     await selectLegacy('0:specifications','spec.pdf');
     await selectLegacy('0:installationInstructions','None of these');
+    check(isAmber(0) && productRow(0).textContent.includes('2 of 3 chosen'), 'a product stays amber until all three fields are decided');
     await selectLegacy('0:productImage','front.jpg');
+    check(isGreen(0) && isAmber(1), 'completing all three fields turns only that product green');
+    check(productRow(0).textContent.includes('All fields chosen') && productRow(0).textContent.includes('Specifications: spec.pdf') && productRow(0).textContent.includes('Installation Instructions: None'), 'product header summarizes each field choice');
+    check(productRow(0).open && productRow(1).open, 'products start expanded while they need choices');
+    await act(async () => productRow(0).querySelector('summary').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle();
+    check(!productRow(0).open && productRow(1).open, 'clicking a product header collapses only that product');
+    await act(async () => productRow(0).querySelector('summary').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle();
+    check(productRow(0).open, 'clicking a collapsed product header expands it again');
     check(!collection('1:productImage').querySelector('button:not([aria-label])[aria-pressed="true"]'), 'same folder in another row has no implicit selection');
     await selectLegacy('1:productImage','back.png');
     check(!findButton('Start Import').disabled, 'all independent collection decisions enable import');
@@ -375,20 +397,26 @@ export async function run() {
     await click(findButton('Choose upload test company and type')); await click(findButton('Continue'));
     const repeatedLink = folder + '?dl=0&subfolder_nav_tracking=1#preview';
     const cachedCsv = ['Manufacturer,Order Code,Specifications,Installation Instructions,Product Image',
-      ['Maker','C1',folder,folder,folder].join(','), ['Maker','C2',repeatedLink,repeatedLink,repeatedLink].join(',')].join('\n');
+      ...Array.from({ length: 6 }, (_, index) => ['Maker', 'C' + (index + 1), ...Array(3).fill(index % 2 ? repeatedLink : folder)].join(','))].join('\n');
     const beforeCachedDiscovery = requests.filter(request => request.action === 'discover').length;
     const beforeCachedPreviews = requests.filter(request => request.action === 'thumbnail').length;
     await upload(document.querySelector('input[type="file"]'), new File([cachedCsv], 'Cached.csv', {type:'text/csv'}));
     await click(findButton('Preview')); await settle();
     check(requests.filter(request => request.action === 'discover').length === beforeCachedDiscovery + 1, 'a new upload gets its own cache and equivalent repeated links fetch once');
     check(requests.filter(request => request.action === 'thumbnail').length === beforeCachedPreviews + 2, 'all visible repeated image cards share just two preview requests');
-    await click(findButton('Next collections'));
-    await selectLegacy('1:productImage','back.png');
-    await click(findButton('Previous collections'));
+    check(document.querySelectorAll('[data-repository-row]').length === 5 && !collection('5:productImage'), 'collection choices page by product, five products per page');
+    await click(findButton('Next products'));
+    await selectLegacy('5:productImage','back.png');
+    await click(findButton('Previous products'));
     check(!collection('0:productImage').querySelector('button:not([aria-label])[aria-pressed="true"]'), 'cached images never copy another row’s selection');
     await selectLegacy('0:productImage','front.jpg');
-    await click(findButton('Next collections'));
-    check(collection('1:productImage').querySelector('button:not([aria-label])[aria-pressed="true"]')?.textContent.includes('back.png'), 'returning to a row preserves its independent selected image');
+    await click(findButton('Next products'));
+    check(collection('5:productImage').querySelector('button:not([aria-label])[aria-pressed="true"]')?.textContent.includes('back.png'), 'returning to a row preserves its independent selected image');
+    check(document.querySelector('[data-repository-row="5"]').open, 'a product with outstanding choices stays expanded when paged back into view');
+    await selectLegacy('5:specifications','None of these'); await selectLegacy('5:installationInstructions','None of these');
+    check(document.querySelector('[data-repository-row="5"]').open, 'finishing a product does not collapse it while it is being reviewed');
+    await click(findButton('Previous products')); await click(findButton('Next products'));
+    check(!document.querySelector('[data-repository-row="5"]').open, 'a fully decided product is collapsed when paged back into view');
     check(requests.filter(request => request.action === 'thumbnail').length === beforeCachedPreviews + 2, 'paging away and back reuses completed image previews without network requests');
     check(requests.filter(request => request.action === 'discover').length === beforeCachedDiscovery + 1, 'pagination never rediscovers a cached hyperlink');
 
