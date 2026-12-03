@@ -5,6 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { FIELD_LABELS, OUTPUT_COLUMNS, RESOLVED_SUFFIX } from '@/lib/catalogue-import/constants';
 import { cn } from '@/lib/utils';
+import { OutputPreviewTable } from './OutputPreviewTable';
 import type { ImportProgressState } from '@/types/catalogue-import';
 import {
   AlertTriangle,
@@ -23,6 +24,8 @@ export interface ResultPanelProps {
   onReset: () => void;
   disambiguateHeaders: boolean;
   onDisambiguateChange: (v: boolean) => void;
+  /** The resolved CSV's headers and rows, shown on screen. */
+  output: { headers: string[]; body: string[][] } | null;
 }
 
 function formatDuration(ms: number): string {
@@ -74,6 +77,7 @@ export function ResultPanel({
   onReset,
   disambiguateHeaders,
   onDisambiguateChange,
+  output,
 }: ResultPanelProps) {
   // The run is over by the time this panel mounts; freeze the end time so the
   // duration does not drift while the user reads it.
@@ -208,6 +212,8 @@ export function ResultPanel({
           </div>
         </CardContent>
       </Card>
+
+      {output && <OutputPreviewTable output={output} />}
 
       {/* Failures */}
       {failureCount > 0 && (

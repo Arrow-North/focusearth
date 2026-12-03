@@ -14,6 +14,7 @@ import {
 import { useCatalogueImport } from '@/hooks/use-catalogue-import';
 import { RepositorySelectionPanel } from '@/components/catalogue-import/RepositorySelectionPanel';
 import { MAX_INPUT_FILE_SIZE } from '@/lib/catalogue-import/constants';
+import { buildOutputTable } from '@/lib/catalogue-import/output';
 import { cn } from '@/lib/utils';
 
 type Step = 'configure' | 'upload' | 'map' | 'preview' | 'process';
@@ -46,6 +47,13 @@ export default function CatalogueImport() {
   // empty 'completed' panel.
   const isFinished =
     imp.phase === 'completed' || imp.phase === 'cancelled' || imp.phase === 'error';
+  const { table, rows, rowsVersion, disambiguateHeaders } = imp;
+  const output = useMemo(
+    () => (isFinished && table ? buildOutputTable(table.headers, rows, disambiguateHeaders) : null),
+    // `rows` is a stable ref array mutated during processing; rowsVersion marks each change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isFinished, table, rows, rowsVersion, disambiguateHeaders],
+  );
 
   const handleFiles = useCallback(
     async (files: File[]) => {
@@ -235,6 +243,7 @@ export default function CatalogueImport() {
                 }}
                 disambiguateHeaders={imp.disambiguateHeaders}
                 onDisambiguateChange={imp.setDisambiguateHeaders}
+                output={output}
               />
             ) : (
               <ProcessingPanel

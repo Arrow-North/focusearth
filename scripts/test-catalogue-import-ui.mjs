@@ -364,6 +364,14 @@ export async function run() {
     const output = await downloads.at(-1).text();
     check(output.includes('img1') && output.includes('img2'), 'CSV output contains both independently selected image URLs');
     check(!output.includes('IMAGE_REPO') && !output.includes('FETCH_FAILED'), 'reviewed repository links are never emitted as failure or repo sentinels');
+    const outputTable = document.querySelector('[data-output-preview]');
+    check(outputTable, 'completed import shows the resolved CSV on screen');
+    const outputHeaders = Array.from(outputTable.querySelectorAll('th')).map(element => element.textContent);
+    check(outputHeaders.length === 9 && outputHeaders[0] === 'Manufacturer' && outputHeaders.slice(-3).every(header => ['Specifications','Installation Instructions','Product Image'].includes(header)), 'on-screen output has the original columns plus the appended download columns');
+    check(outputTable.querySelectorAll('tbody tr').length === 2 && outputTable.textContent.includes('L1') && outputTable.textContent.includes('L2'), 'on-screen output lists every resolved row');
+    check(Array.from(outputTable.querySelectorAll('a')).some(link => link.href.includes('img1')) && Array.from(outputTable.querySelectorAll('a')).some(link => link.href.includes('img2')), 'on-screen output links each resolved image URL');
+    await click(document.querySelector('[aria-label="Disambiguate appended headers"]'));
+    check(Array.from(document.querySelectorAll('[data-output-preview] th')).some(element => element.textContent === 'Product Image (Resolved)'), 'on-screen headers follow the disambiguate option used by the download');
 
     // Reproduce the reported disabled chooser while a later folder is still loading.
     await act(async () => root.render(<div />));
