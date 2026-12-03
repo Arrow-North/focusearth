@@ -7,18 +7,18 @@ import type {
 } from '@/types/catalogue-import';
 
 /**
- * Build the output CSV: every original column untouched, then the four
- * appended columns.
+ * Build the output table: every original column untouched, then the four
+ * appended columns. The download and the on-screen result share this layout.
  *
  * The three resolved column names deliberately collide with the source file's
  * own column names. Excel tolerates duplicate headers; pandas renames the
  * second to `Specifications.1`. `disambiguate` appends " (Resolved)" instead.
  */
-export function buildOutputCsv(
+export function buildOutputTable(
   sourceHeaders: string[],
   rows: ImportRow[],
   disambiguate = false,
-): string {
+): { headers: string[]; body: string[][] } {
   const suffix = disambiguate ? RESOLVED_SUFFIX : '';
 
   const headers = [
@@ -41,6 +41,16 @@ export function buildOutputCsv(
     ];
   });
 
+  return { headers, body };
+}
+
+/** Build the output CSV from {@link buildOutputTable}. */
+export function buildOutputCsv(
+  sourceHeaders: string[],
+  rows: ImportRow[],
+  disambiguate = false,
+): string {
+  const { headers, body } = buildOutputTable(sourceHeaders, rows, disambiguate);
   return toCsv(headers, body);
 }
 
