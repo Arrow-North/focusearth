@@ -26,6 +26,7 @@ const harness = String.raw`
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import assert from 'node:assert/strict';
 import CataloguePage from './src/pages/LEDCatalogueImport';
 import ProductFilePage from './src/pages/CatalogueImport';
@@ -126,7 +127,11 @@ const manualImage = () => new window.File([new Uint8Array([137,80,78,71,13,10,26
 
 export async function run() {
   try {
-    await act(async () => root.render(<QueryClientProvider client={queryClient}><CataloguePage /></QueryClientProvider>));
+    const renderCataloguePage = () => root.render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/catalogues/import/catalogue']}><Routes>
+      <Route path="/catalogues/import/catalogue" element={<CataloguePage />} />
+      <Route path="/companies/create/:userType" element={<p data-create-company-route />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await act(async () => renderCataloguePage());
     const fileInput = document.querySelector('[aria-label="Catalogue file"]');
     check(fileInput.disabled, 'CSV selection is disabled before supplier selection');
     check(fileInput.accept === '.csv', 'supplier catalogue picker accepts CSV files only');
@@ -245,6 +250,10 @@ export async function run() {
     check(omittedA.attachments.length === 0 && !omittedA.manualImage, 'None choices send no attachments or manual image');
     assert.deepEqual(new Set(omittedA.omittedFields), new Set(['productSpecifications','installationInstructions','productImage'])); assertions++;
     check(omittedCommits.find(request => request.orderCode === 'C').omittedFields.includes('productImage'), 'missing-image omission is explicit in the backend payload');
+    await act(async () => root.render(<div />));
+    await act(async () => renderCataloguePage());
+    await click(findButton('Create new company'));
+    check(document.querySelector('[data-create-company-route]'), 'Create new company opens the existing supplier company workflow');
 
     const accepted = [];
     await act(async () => root.render(<FileDropzone accept=".csv" acceptedFormatsLabel="CSV" multiple={false} maxSize={2 * 1024 * 1024} onFilesSelected={files => accepted.push(files)} />));
